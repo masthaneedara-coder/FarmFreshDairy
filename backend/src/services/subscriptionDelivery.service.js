@@ -838,7 +838,7 @@ export async function generateTodayDeliveriesService() {
       const normalEligible = shouldGenerateDelivery(
         subscription,
         today,
-        { ignoreSubscriptionDates: isPrepaid }
+        // { ignoreSubscriptionDates: isPrepaid }
       );
 
       console.log("NORMAL DELIVERY ELIGIBLE:", {
@@ -894,11 +894,31 @@ export async function generateTodayDeliveriesService() {
         (extraMilkRequests || []).length > 0;
 
       // No normal delivery and no approved extra milk
-      if (!normalEligible && !hasExtraMilk) {
-        console.log("SKIPPED: Not eligible for delivery.");
-        skipped++;
-        continue;
-      }
+    const todayDate = new Date(`${today}T00:00:00`);
+
+const outsideSubscriptionDates =
+  (subscription.start_date &&
+    todayDate < new Date(`${subscription.start_date}T00:00:00`)) ||
+  (subscription.end_date &&
+    todayDate > new Date(`${subscription.end_date}T00:00:00`));
+
+if (outsideSubscriptionDates) {
+  console.log("SKIPPED: Outside subscription date range.", {
+    subscriptionId: subscription.id,
+    today,
+    startDate: subscription.start_date,
+    endDate: subscription.end_date,
+  });
+
+  skipped++;
+  continue;
+}
+
+if (!normalEligible && !hasExtraMilk) {
+  console.log("SKIPPED: Not eligible for delivery.");
+  skipped++;
+  continue;
+}
 
       // 6. Check if today's delivery already exists
       const {
@@ -1134,33 +1154,24 @@ export async function generateTodayDeliveriesService() {
   };
 }
 
-function shouldGenerateDelivery(
-  subscription,
-  today,
-  { ignoreSubscriptionDates = false } = {}
-) {
+
+function shouldGenerateDelivery(subscription, today) {
   console.log("----- ELIGIBILITY CHECK -----");
 
   const todayDate = new Date(`${today}T00:00:00`);
+
   const startDate = subscription.start_date
     ? new Date(`${subscription.start_date}T00:00:00`)
     : null;
 
-  // Postpaid: respect subscription start date.
-  // Prepaid: do not block delivery based on start date.
-  if (
-    !ignoreSubscriptionDates &&
-    startDate &&
-    todayDate < startDate
-  ) {
+  // Both ONLINE and COD must respect subscription start date.
+  if (startDate && todayDate < startDate) {
     console.log("Before subscription start date");
     return false;
   }
 
-  // Postpaid: respect subscription end date.
-  // Prepaid: do not block delivery based on end date.
+  // Both ONLINE and COD must respect subscription end date.
   if (
-    !ignoreSubscriptionDates &&
     subscription.end_date &&
     todayDate > new Date(`${subscription.end_date}T00:00:00`)
   ) {
@@ -1168,7 +1179,7 @@ function shouldGenerateDelivery(
     return false;
   }
 
-  // Respect pause settings for both customer types.
+  // Respect pause settings for both payment methods.
   if (
     subscription.is_paused &&
     subscription.pause_from &&
@@ -1177,6 +1188,7 @@ function shouldGenerateDelivery(
     const pauseFrom = new Date(
       `${subscription.pause_from}T00:00:00`
     );
+
     const pauseTo = new Date(
       `${subscription.pause_to}T00:00:00`
     );
@@ -1218,6 +1230,7 @@ function shouldGenerateDelivery(
       return true;
   }
 }
+
 
 async function generateDeliveryNumber() {
 
@@ -1483,32 +1496,35 @@ export async function bulkAssignSubscriptionDeliveriesService(
    ========================================================== */
 
 
+
 export async function expireSubscriptionsService() {
   const today = getIndiaToday();
 
-  const { data: subscriptions, error: fetchError } =
-    await supabaseAdmin
-      .from("subscriptions")
-      .select("id, customer_id, start_date, end_date, payment_method")
-      .eq("status", "Active")
-      .lt("end_date", today);
+  console.log("=================================");
+  console.log("AUTO EXPIRY CHECK");
+  console.log("Today:", today);
+
+  // Find ALL Active subscriptions whose end date has passed.
+  // This applies to both ONLINE and COD.
+  const {
+    data: subscriptions,
+    error: fetchError,
+  } = await supabaseAdmin
+    .from("subscriptions")
+    .select("id, customer_id, start_date, end_date, payment_method")
+    .eq("status", "Active")
+    .lt("end_date", today);
 
   if (fetchError) throw fetchError;
 
-  const postpaidIds = (subscriptions || [])
-    .filter((subscription) => {
-      const method = String(
-        subscription.payment_method || ""
-      ).trim().toLowerCase();
-
-      return method === "cod" || method === "postpaid";
-    })
-    .map((subscription) => subscription.id);
-
-  if (postpaidIds.length === 0) {
-    console.log("AUTO EXPIRY: No expired postpaid subscriptions.");
+  if (!subscriptions || subscriptions.length === 0) {
+    console.log("AUTO EXPIRY: No expired subscriptions.");
     return [];
   }
+
+  const expiredIds = subscriptions.map(
+    (subscription) => subscription.id
+  );
 
   const { data, error } = await supabaseAdmin
     .from("subscriptions")
@@ -1516,18 +1532,19 @@ export async function expireSubscriptionsService() {
       status: "Expired",
       updated_at: new Date().toISOString(),
     })
-    .in("id", postpaidIds)
+    .in("id", expiredIds)
     .eq("status", "Active")
     .select("id, customer_id, start_date, end_date, status");
 
   if (error) throw error;
 
   console.log(
-    `AUTO EXPIRY: ${data?.length || 0} postpaid subscription(s) expired.`
+    `AUTO EXPIRY: ${data?.length || 0} subscription(s) expired.`
   );
 
   return data || [];
 }
+
 
 // ==========================================================
 // DELIVERY SIZE OVERRIDES
