@@ -101,6 +101,7 @@ export default function DeliverySizeOverrides({ subscription }) {
   const [savingProductId, setSavingProductId] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const requestSequence = useRef(0);
 
   const milkProducts = useMemo(
@@ -243,8 +244,10 @@ export default function DeliverySizeOverrides({ subscription }) {
         : "";
 
       setMessage(
-        `${product.name} override saved from ${startDate} through ${endDate}. Regular subscription quantities resume after the end date.${estimate}`
-      );
+  `${product.name} override saved from ${startDate} through ${endDate}. Regular subscription quantities resume after the end date.${estimate}`
+);
+
+setShowSuccessPopup(true);
       await loadOverrides();
     } catch (err) {
       setError(err?.message || "Could not save override.");
@@ -277,6 +280,7 @@ export default function DeliverySizeOverrides({ subscription }) {
 
       setMessage(`${product.name} overrides removed for the selected date range.`);
       // Force a fresh read after a successful delete.
+      setShowSuccessPopup(true);
       await loadOverrides();
     } catch (err) {
       setError(err?.message || "Could not remove override.");
@@ -423,6 +427,31 @@ export default function DeliverySizeOverrides({ subscription }) {
           {message}
         </p>
       )}
+      {showSuccessPopup && (
+  <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/50 p-4">
+    <div className="w-full max-w-md rounded-2xl bg-white p-6 text-center shadow-2xl">
+      <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-3xl text-green-600">
+        ✓
+      </div>
+
+      <h2 className="text-xl font-bold text-slate-900">
+        Successfully Saved!
+      </h2>
+
+      <p className="mt-2 text-sm text-slate-600">
+        Your delivery preference has been updated successfully.
+      </p>
+
+      <button
+        type="button"
+        onClick={() => setShowSuccessPopup(false)}
+        className="mt-6 w-full rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white hover:bg-emerald-700"
+      >
+        OK
+      </button>
+    </div>
+  </div>
+)}
     </section>
   );
 }

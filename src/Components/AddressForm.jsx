@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   MapPin,
   Navigation,
@@ -90,7 +91,7 @@ export default function AddressForm({
     }
   }
 
-  return (
+  return createPortal(
     <div
       className="
         fixed
@@ -835,6 +836,7 @@ export default function AddressForm({
 
       </div>
 
-    </div>
+    </div>,
+     document.body
   );
 }

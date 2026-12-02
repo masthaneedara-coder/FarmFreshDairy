@@ -15,7 +15,22 @@ export default function ExtraMilkForm({
   products = [],
   loading = false,
   onSubmit,
+  activeSubscription = null,
 }) {
+  const [subscriptionMode, setSubscriptionMode] = useState(
+  activeSubscription?.status?.toLowerCase() === "active"
+    ? "with_subscription"
+    : "without_subscription"
+);
+
+// Update the default when subscription data loads
+useEffect(() => {
+  setSubscriptionMode(
+    activeSubscription?.status?.toLowerCase() === "active"
+      ? "with_subscription"
+      : "without_subscription"
+  );
+}, [activeSubscription]);
   const [form, setForm] = useState({
     product_id: "",
     size: "",
@@ -281,10 +296,17 @@ export default function ExtraMilkForm({
     }
 
     const payload = {
-      ...form,
-      quantity: Number(form.quantity),
-      estimated_amount: Number(estimatedCost),
-    };
+  ...form,
+  quantity: Number(form.quantity),
+  estimated_amount: Number(estimatedCost),
+
+  subscription_id:
+    subscriptionMode === "with_subscription"
+      ? activeSubscription?.id
+      : null,
+
+  subscription_mode: subscriptionMode,
+};
 
     await onSubmit(payload);
   }
@@ -423,6 +445,57 @@ export default function ExtraMilkForm({
           >
 
             <div className="p-4 sm:p-7 space-y-5">
+              {/* SUBSCRIPTION SELECTION */}
+<div className="rounded-2xl border border-green-100 bg-green-50/60 p-4">
+  <h3 className="mb-3 text-sm font-black text-gray-800">
+    How would you like to order extra milk?
+  </h3>
+
+  <div className="space-y-3">
+
+    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-green-200 bg-white p-3">
+      <input
+        type="radio"
+        name="subscriptionMode"
+        value="with_subscription"
+        checked={subscriptionMode === "with_subscription"}
+        disabled={activeSubscription?.status?.toLowerCase() !== "active"}
+        onChange={() => setSubscriptionMode("with_subscription")}
+        className="mt-1 accent-green-600"
+      />
+
+      <div>
+        <p className="text-sm font-bold text-gray-800">
+          With active subscription
+        </p>
+        <p className="text-xs text-gray-500">
+          Link extra milk to your active subscription.
+        </p>
+      </div>
+    </label>
+
+    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-green-200 bg-white p-3">
+      <input
+        type="radio"
+        name="subscriptionMode"
+        value="without_subscription"
+        checked={subscriptionMode === "without_subscription"}
+        onChange={() => setSubscriptionMode("without_subscription")}
+        className="mt-1 accent-green-600"
+      />
+
+      <div>
+        <p className="text-sm font-bold text-gray-800">
+          Without subscription
+        </p>
+        <p className="text-xs text-gray-500">
+          Order extra milk independently, even if your subscription is paused or expired.
+        </p>
+      </div>
+    </label>
+
+  </div>
+</div>
 
               {/* =================================================
                   PRODUCT
