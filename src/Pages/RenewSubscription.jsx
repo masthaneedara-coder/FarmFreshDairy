@@ -443,6 +443,58 @@ async function handleConfirmRenewal() {
 
   const quantity =
     subscription?.quantity || 1;
+    const durationMonths = Number(
+  subscription?.durationMonths || 1
+);
+
+const monthlyAmount = Number(
+  subscription?.amount || 0
+);
+
+const renewalAmount = Number(
+  subscription?.renewalAmount ??
+  monthlyAmount * durationMonths
+);
+
+function addMonthsToDate(dateValue, months) {
+  if (!dateValue) return null;
+
+  const [year, month, day] = dateValue
+    .slice(0, 10)
+    .split("-")
+    .map(Number);
+
+  const totalMonths = year * 12 + (month - 1) + months;
+
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = totalMonths % 12;
+
+  const lastDay = new Date(
+    Date.UTC(targetYear, targetMonth + 1, 0)
+  ).getUTCDate();
+
+  return [
+    targetYear,
+    String(targetMonth + 1).padStart(2, "0"),
+    String(Math.min(day, lastDay)).padStart(2, "0"),
+  ].join("-");
+}
+
+const renewalStartDate = subscription?.endDate
+  ? addMonthsToDate(subscription.endDate, 0)
+  : null;
+
+const nextStartDate = renewalStartDate
+  ? addMonthsToDate(renewalStartDate, 0)
+  : null;
+
+const newStartDate = renewalStartDate
+  ? addMonthsToDate(renewalStartDate, 0)
+  : null;
+
+const newExpiryDate = renewalStartDate
+  ? addMonthsToDate(renewalStartDate, durationMonths)
+  : null;
 
   /* ==========================================================
      MAIN PAGE
@@ -688,48 +740,44 @@ console.log("PRICE ANNOUNCEMENT CHECK:", {
 
             {/* DATES */}
 
-            <div className="mt-3 grid grid-cols-2 gap-3">
+           {/* RENEWAL DATES */}
 
-              <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3.5 sm:p-4">
+<div className="mt-3 grid grid-cols-2 gap-3">
 
-                <CalendarDays
-                  size={18}
-                  className="text-slate-500"
-                />
+  <div className="rounded-2xl border border-green-100 bg-green-50 p-4">
+    <CalendarDays size={18} className="text-green-600" />
 
-                <p className="mt-2 text-[9px] sm:text-[10px] font-black uppercase tracking-wide text-slate-400">
-                  Previous Start
-                </p>
+    <p className="mt-2 text-[10px] font-black uppercase text-green-600">
+      New Start Date
+    </p>
 
-                <p className="mt-1 text-xs sm:text-sm font-black text-slate-800">
-                  {formatDate(
-                    subscription.startDate
-                  )}
-                </p>
+    <p className="mt-1 text-sm font-black text-slate-800">
+      {formatDate(
+        new Date(
+          new Date(`${subscription.endDate}T00:00:00`).getTime() +
+          86400000
+        ).toISOString().slice(0, 10)
+      )}
+    </p>
+  </div>
 
-              </div>
+  <div className="rounded-2xl border border-green-100 bg-green-50 p-4">
+    <CalendarDays size={18} className="text-green-600" />
 
+    <p className="mt-2 text-[10px] font-black uppercase text-green-600">
+      New Expiry Date
+    </p>
 
-              <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3.5 sm:p-4">
+    <p className="mt-1 text-sm font-black text-slate-800">
+      {formatDate(newExpiryDate)}
+    </p>
+  </div>
 
-                <CalendarDays
-                  size={18}
-                  className="text-slate-500"
-                />
+</div>
 
-                <p className="mt-2 text-[9px] sm:text-[10px] font-black uppercase tracking-wide text-slate-400">
-                  Previous Expiry
-                </p>
-
-                <p className="mt-1 text-xs sm:text-sm font-black text-slate-800">
-                  {formatDate(
-                    subscription.endDate
-                  )}
-                </p>
-
-              </div>
-
-            </div>
+<p className="mt-2 text-center text-xs font-bold text-green-700">
+  Renewal Duration: {durationMonths} Months
+</p>
 
 
             {/* DELIVERY */}
@@ -814,9 +862,7 @@ console.log("PRICE ANNOUNCEMENT CHECK:", {
                   </p>
 
                   <p className="mt-1 text-3xl sm:text-4xl font-black">
-                    {formatMoney(
-                      subscription.amount
-                    )}
+                   {formatMoney(renewalAmount)}
                   </p>
 
                 </div>
@@ -858,7 +904,7 @@ console.log("PRICE ANNOUNCEMENT CHECK:", {
     </h3>
 
     <p className="mt-1 text-sm text-slate-600">
-      Renewal Amount: {formatMoney(subscription.amount)}
+      Renewal Amount: {formatMoney(renewalAmount)}
     </p>
 
     <div className="mt-4 space-y-3">

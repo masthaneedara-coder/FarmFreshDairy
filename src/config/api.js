@@ -1110,11 +1110,14 @@ export async function deleteSubscriptionDeliveryOverride(
   );
 }
 export async function createSubscriptionRenewalLink(
-  subscriptionId
+  subscriptionId,
+  durationMonths = 1
 ) {
   const data = await postJSON(
     `${API_URL}/subscriptions/${subscriptionId}/renewal-link`,
-    {}
+    {
+      durationMonths: Number(durationMonths),
+    }
   );
 
   return data;

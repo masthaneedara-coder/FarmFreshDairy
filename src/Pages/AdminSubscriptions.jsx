@@ -20,6 +20,7 @@ export default function AdminSubscriptions() {
  const [updating, setUpdating] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [renewalDurations, setRenewalDurations] = useState({});
 
   // Accordion: keep one customer expanded at a time.
   const [expandedSubscriptionId, setExpandedSubscriptionId] = useState(null);
@@ -491,75 +492,54 @@ const getRemainingDays = (expireDate) => {
 
     return today > expiry;
   };
-  const handleSendRenewalLink = async (sub) => {
+ const handleSendRenewalLink = async (sub, durationMonths = 1) => {
   try {
-    const rawPhone = String(
-      sub.phone || ""
-    ).replace(/\D/g, "");
+    const rawPhone = String(sub.phone || "").replace(/\D/g, "");
 
     if (!rawPhone) {
-      alert(
-        "Customer phone number is not available."
-      );
+      alert("Customer phone number is not available.");
       return;
     }
 
-    const result =
-      await createSubscriptionRenewalLink(
-        sub.subscriptionId || sub.id
-      );
+    const result = await createSubscriptionRenewalLink(
+      sub.subscriptionId || sub.id,
+      durationMonths
+    );
 
     if (!result?.renewalUrl) {
-      throw new Error(
-        "Renewal link was not created."
-      );
+      throw new Error("Renewal link was not created.");
     }
 
-    const phone =
-      rawPhone.length === 10
-        ? `91${rawPhone}`
-        : rawPhone;
+    const phone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
 
-    const customerName =
-      sub.customerName ||
-      sub.name ||
-      "Customer";
+    const customerName = sub.customerName || sub.name || "Customer";
 
-    const amount = Number(
-      sub.monthlyAmount ||
-      sub.totalAmount ||
-      sub.total_amount ||
-      0
-    );
+    const durationLabel = {
+      1: "1 Month",
+      3: "3 Months",
+      6: "6 Months",
+      9: "9 Months",
+      12: "1 Year",
+    }[Number(durationMonths)];
 
     const message =
       `Dear ${customerName},\n\n` +
-      `Your FarmFreshDairy subscription is ready for renewal. 🥛\n\n` +
-      `Renewal Amount: ₹${amount.toLocaleString("en-IN")}\n\n` +
+      `Your FarmFreshDairy subscription renewal link is ready. 🥛\n\n` +
+      `Selected Plan: ${durationLabel}\n\n` +
       `👉 Renew your subscription here:\n` +
       `${result.renewalUrl}\n\n` +
-      `Please open the link and click "Renew Subscription".\n\n` +
+      `Please open the link to review your renewal details and complete the payment.\n\n` +
       `Thank you for choosing FarmFreshDairy! 🥛\n\n` +
       `FarmFreshDairy Team`;
 
     window.open(
-      `https://wa.me/${phone}?text=${encodeURIComponent(
-        message
-      )}`,
+      `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
       "_blank",
       "noopener,noreferrer"
     );
-
   } catch (err) {
-    console.error(
-      "Renewal link error:",
-      err
-    );
-
-    alert(
-      err?.message ||
-        "Unable to create renewal link."
-    );
+    console.error("Renewal link error:", err);
+    alert(err?.message || "Unable to create renewal link.");
   }
 };
 
@@ -1305,30 +1285,39 @@ const getRemainingDays = (expireDate) => {
                           💬 Send 5-Day Renewal Reminder
                         </button>
                       ) : null}
-                      <button
-                          type="button"
-                          onClick={() =>
-                            handleSendRenewalLink(sub)
-                          }
-                          className="
-                            mt-2
-                            w-full
-                            sm:w-auto
-                            rounded-xl
-                            bg-green-600
-                            px-3
-                            py-2
-                            text-xs
-                            font-bold
-                            text-white
-                            shadow-md
-                            transition
-                            hover:bg-green-700
-                            active:scale-95
-                          "
-                        >
-                          🔗 Send Renewal Link on WhatsApp
-                        </button>
+                      <div className="mt-3 flex flex-col sm:flex-row gap-2">
+
+  <select
+    value={renewalDurations[subscriptionId] || 1}
+    onChange={(e) =>
+      setRenewalDurations((prev) => ({
+        ...prev,
+        [subscriptionId]: Number(e.target.value),
+      }))
+    }
+    className="w-full sm:w-auto rounded-xl border border-green-300 bg-white px-3 py-2 text-xs font-bold text-green-800 outline-none focus:ring-2 focus:ring-green-200"
+  >
+    <option value={1}>1 Month</option>
+    <option value={3}>3 Months</option>
+    <option value={6}>6 Months</option>
+    <option value={9}>9 Months</option>
+    <option value={12}>1 Year</option>
+  </select>
+
+  <button
+    type="button"
+    onClick={() =>
+      handleSendRenewalLink(
+        sub,
+        renewalDurations[subscriptionId] || 1
+      )
+    }
+    className="w-full sm:w-auto rounded-xl bg-green-600 px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-green-700 active:scale-95"
+  >
+    🔗 Send Renewal Link on WhatsApp
+  </button>
+
+</div>
                     </div>
 
                       </div>
