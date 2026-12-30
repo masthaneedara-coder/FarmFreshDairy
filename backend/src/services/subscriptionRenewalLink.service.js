@@ -101,11 +101,16 @@ export async function createSubscriptionRenewalLinkService(
     //   );
     // }
 
-    console.error("Renewal link creation failed:", rpcError);
+    console.error("Renewal link creation failed:", {
+  message: rpcError.message,
+  code: rpcError.code,
+  details: rpcError.details,
+  hint: rpcError.hint,
+});
 
-    throw new Error(
-      "Unable to create the renewal link. Please try again."
-    );
+throw new Error(
+  rpcError.message || "Unable to create the renewal link."
+);
   }
 
   if (!result?.success || !result.id) {
