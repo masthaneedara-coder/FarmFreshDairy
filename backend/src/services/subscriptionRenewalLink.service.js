@@ -19,8 +19,18 @@ function hashToken(token) {
 ========================================================== */
 
 
-export async function createSubscriptionRenewalLinkService(subscriptionId) {
-  // 1. Load subscription details.
+export async function createSubscriptionRenewalLinkService(
+  subscriptionId,
+  durationMonths = 1
+) {
+  const allowedDurations = [1, 3, 6, 9, 12];
+
+  const months = Number(durationMonths);
+
+  if (!allowedDurations.includes(months)) {
+    throw new Error("Invalid subscription duration.");
+  }
+
   const { data: subscription, error: subscriptionError } =
     await supabaseAdmin
       .from("subscriptions")
@@ -29,10 +39,7 @@ export async function createSubscriptionRenewalLinkService(subscriptionId) {
         subscription_items(
           quantity,
           size,
-          products(
-            id,
-            name
-          )
+          products(id, name)
         )
       `)
       .eq("id", subscriptionId)
@@ -44,7 +51,6 @@ export async function createSubscriptionRenewalLinkService(subscriptionId) {
     throw new Error("Subscription not found.");
   }
 
-  // 2. Only Active subscriptions can be renewed.
   const status = String(subscription.status || "")
     .trim()
     .toLowerCase();
@@ -55,17 +61,14 @@ export async function createSubscriptionRenewalLinkService(subscriptionId) {
     );
   }
 
-  // 3. Generate a secure random token.
   const token = crypto.randomBytes(32).toString("hex");
   const tokenHash = hashToken(token);
 
-  // 4. Calculate expiry.
   const expiresAt = new Date();
   expiresAt.setDate(
     expiresAt.getDate() + TOKEN_EXPIRY_DAYS
   );
 
-  // 5. Create the link atomically through PostgreSQL.
   const { data: result, error: rpcError } =
     await supabaseAdmin.rpc(
       "create_subscription_renewal_link_record",
@@ -73,6 +76,7 @@ export async function createSubscriptionRenewalLinkService(subscriptionId) {
         p_subscription_id: subscriptionId,
         p_token_hash: tokenHash,
         p_expires_at: expiresAt.toISOString(),
+        p_duration_months: months,
       }
     );
 
@@ -110,13 +114,12 @@ export async function createSubscriptionRenewalLinkService(subscriptionId) {
     );
   }
 
-  // 6. Return the original token only once.
-  const renewalUrl =
-    `${FRONTEND_URL}/renew/${token}`;
+  const renewalUrl = `${FRONTEND_URL}/renew/${token}`;
 
   return {
     id: result.id,
     subscriptionId,
+    durationMonths: months,
     renewalUrl,
     expiresAt: result.expires_at,
   };
@@ -144,6 +147,7 @@ export async function getSubscriptionRenewalLinkService(
       .select(`
         id,
         subscription_id,
+        duration_months,
         expires_at,
         used_at
       `)
@@ -204,6 +208,7 @@ export async function getSubscriptionRenewalLinkService(
   return {
     linkId: link.id,
     subscription,
+     durationMonths: Number(link.duration_months),
     expiresAt: link.expires_at,
     usedAt: link.used_at,
   };

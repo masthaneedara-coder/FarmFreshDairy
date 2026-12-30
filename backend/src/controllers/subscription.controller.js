@@ -590,21 +590,23 @@ export async function resumeSubscription(req, res) {
 export async function createRenewalLink(req, res) {
   try {
     const { id } = req.params;
+    const { durationMonths } = req.body;
 
     const result =
-      await createSubscriptionRenewalLinkService(id);
+      await createSubscriptionRenewalLinkService(
+        id,
+        durationMonths
+      );
 
     return res.json({
       success: true,
       renewalUrl: result.renewalUrl,
+      durationMonths: result.durationMonths,
       expiresAt: result.expiresAt,
     });
 
   } catch (err) {
-    console.error(
-      "Create Renewal Link Error:",
-      err
-    );
+    console.error("Create Renewal Link Error:", err);
 
     return res.status(400).json({
       success: false,
@@ -740,7 +742,26 @@ export async function createRenewalPaymentOrder(req, res) {
       });
     }
 
-    const amount = Number(subscription.total_amount);
+    const durationMonths = Number(result.durationMonths);
+const monthlyAmount = Number(subscription.total_amount);
+
+if (![1, 3, 6, 9, 12].includes(durationMonths)) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid renewal duration.",
+  });
+}
+
+if (!Number.isFinite(monthlyAmount) || monthlyAmount <= 0) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid monthly subscription amount.",
+  });
+}
+
+const amount = Number(
+  (monthlyAmount * durationMonths).toFixed(2)
+);
     const customerId = subscription.customer_id;
     const keyId = process.env.RAZORPAY_KEY_ID;
 
@@ -786,6 +807,18 @@ export async function createRenewalPaymentOrder(req, res) {
             "Payment may already have been recorded. Check payment and renewal status before retrying.",
         });
       }
+      const existingAmount = Number(intent.amount);
+
+if (
+  !Number.isFinite(existingAmount) ||
+  Math.abs(existingAmount - amount) > 0.009
+) {
+  return res.status(409).json({
+    success: false,
+    message:
+      "An existing payment attempt has a different amount. Please reconcile or cancel it before creating a new renewal payment.",
+  });
+}
 
       if (
         intentStatus === "CREATED" &&
