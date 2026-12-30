@@ -91,15 +91,15 @@ export async function createSubscriptionRenewalLinkService(
       );
     }
 
-    if (
-      rpcError.message?.includes(
-        "An expired renewal link must be explicitly revoked"
-      )
-    ) {
-      throw new Error(
-        "The previous renewal link has expired. Revoke it explicitly before generating a replacement."
-      );
-    }
+    // if (
+    //   rpcError.message?.includes(
+    //     "An expired renewal link must be explicitly revoked"
+    //   )
+    // ) {
+    //   throw new Error(
+    //     "The previous renewal link has expired. Revoke it explicitly before generating a replacement."
+    //   );
+    // }
 
     console.error("Renewal link creation failed:", rpcError);
 
@@ -152,6 +152,7 @@ export async function getSubscriptionRenewalLinkService(
         used_at
       `)
       .eq("token_hash", tokenHash)
+      .is("used_at", null)
       .maybeSingle();
 
   if (linkError) throw linkError;
@@ -163,6 +164,9 @@ export async function getSubscriptionRenewalLinkService(
   if (link.used_at && !allowUsed) {
     throw new Error("This renewal link has already been used.");
   }
+  if (link.revoked_at) {
+  throw new Error("This renewal link has been revoked.");
+}
 
   if (
     !allowUsed &&
