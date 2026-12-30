@@ -676,8 +676,19 @@ export async function getRenewalLinkDetails(
         endDate:
           subscription.end_date,
 
-        amount:
+       amount:
           Number(subscription.total_amount || 0),
+
+        durationMonths:
+          Number(result.durationMonths || 1),
+
+        renewalAmount:
+          Number(
+            (
+              Number(subscription.total_amount || 0) *
+              Number(result.durationMonths || 1)
+            ).toFixed(2)
+          ),
 
         paymentMethod:
           subscription.payment_method || "COD",
