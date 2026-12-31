@@ -14,6 +14,7 @@ import {
   renewSubscriptionService,
     pauseSubscriptionService,
   resumeSubscriptionService,
+  
 } from "../services/subscription.service.js";
 import {
   generateTodayDeliveriesService,
@@ -26,6 +27,7 @@ import {
   createSubscriptionRenewalLinkService,
   getSubscriptionRenewalLinkService,
   markSubscriptionRenewalLinkUsedService,
+  calculateRenewalPricing,
 } from "../services/subscriptionRenewalLink.service.js";
 import {
   createSubscriptionManageLinkService,
@@ -634,6 +636,10 @@ export async function getRenewalLinkDetails(
 
     const subscription =
       result.subscription;
+      const renewalPricing = await calculateRenewalPricing(
+  subscription,
+  result.durationMonths
+);
 
     const item =
       subscription.subscription_items?.[0];
@@ -676,19 +682,11 @@ export async function getRenewalLinkDetails(
         endDate:
           subscription.end_date,
 
-       amount:
-          Number(subscription.total_amount || 0),
+      amount: renewalPricing.monthlyAmount,
 
-        durationMonths:
-          Number(result.durationMonths || 1),
+durationMonths: renewalPricing.durationMonths,
 
-        renewalAmount:
-          Number(
-            (
-              Number(subscription.total_amount || 0) *
-              Number(result.durationMonths || 1)
-            ).toFixed(2)
-          ),
+renewalAmount: renewalPricing.renewalAmount,
 
         paymentMethod:
           subscription.payment_method || "COD",
@@ -753,26 +751,27 @@ export async function createRenewalPaymentOrder(req, res) {
       });
     }
 
-    const durationMonths = Number(result.durationMonths);
-const monthlyAmount = Number(subscription.total_amount);
+  const durationMonths = Number(result.durationMonths);
 
-if (![1, 3, 6, 9, 12].includes(durationMonths)) {
-  return res.status(400).json({
-    success: false,
-    message: "Invalid renewal duration.",
-  });
-}
-
-if (!Number.isFinite(monthlyAmount) || monthlyAmount <= 0) {
-  return res.status(400).json({
-    success: false,
-    message: "Invalid monthly subscription amount.",
-  });
-}
-
-const amount = Number(
-  (monthlyAmount * durationMonths).toFixed(2)
+const renewalPricing = await calculateRenewalPricing(
+  subscription,
+  durationMonths
 );
+
+const monthlyAmount = renewalPricing.monthlyAmount;
+const amount = renewalPricing.renewalAmount;
+
+if (
+  !Number.isFinite(monthlyAmount) ||
+  monthlyAmount <= 0 ||
+  !Number.isFinite(amount) ||
+  amount <= 0
+) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid renewal pricing.",
+  });
+}
     const customerId = subscription.customer_id;
     const keyId = process.env.RAZORPAY_KEY_ID;
 
@@ -1195,15 +1194,21 @@ export async function renewUsingLink(req, res) {
       });
     }
 
-    // 4. Validate amount.
-    const totalAmount = Number(subscription.total_amount);
+   // 4. Validate the new renewal pricing.
+const renewalPricing = await calculateRenewalPricing(
+  subscription,
+  result.durationMonths
+);
 
-    if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid subscription amount.",
-      });
-    }
+if (
+  !Number.isFinite(renewalPricing.renewalAmount) ||
+  renewalPricing.renewalAmount <= 0
+) {
+  return res.status(400).json({
+    success: false,
+    message: "Invalid renewal amount.",
+  });
+}
 
     // 5. Reconcile any existing online payment intent.
     // This helper must verify Razorpay's actual state and must

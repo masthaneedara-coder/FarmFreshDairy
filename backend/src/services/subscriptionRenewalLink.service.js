@@ -7,6 +7,148 @@ const FRONTEND_URL =
 
 const TOKEN_EXPIRY_DAYS = 7;
 
+const LEGACY_BLANK_SIZE_ITEM_ID =
+  "1d3285b3-87b5-4e89-ba26-73a75000eaa5";
+
+export async function calculateRenewalPricing(
+  subscription,
+  durationMonths = 1
+) {
+    const today = new Date().toLocaleDateString("en-CA", {
+    timeZone: "Asia/Kolkata",
+  });
+
+  const renewalStartDate =
+    subscription.end_date && subscription.end_date >= today
+      ? new Date(
+          new Date(`${subscription.end_date}T00:00:00Z`).getTime() +
+            86400000
+        ).toISOString().slice(0, 10)
+      : today;
+
+  const effectiveDate =
+    renewalStartDate > "2027-01-01"
+      ? renewalStartDate
+      : "2027-01-01";
+  const allowedDurations = [1, 3, 6, 9, 12];
+  const months = Number(durationMonths);
+
+  if (!allowedDurations.includes(months)) {
+    throw new Error("Invalid subscription duration.");
+  }
+
+  const items = subscription?.subscription_items || [];
+
+  if (!items.length) {
+    throw new Error("No subscription items found.");
+  }
+
+  const productIds = [
+    ...new Set(items.map((item) => item.product_id).filter(Boolean)),
+  ];
+
+  const { data: sizes, error: sizesError } =
+    await supabaseAdmin
+      .from("product_sizes")
+      .select("id, product_id, label")
+      .in("product_id", productIds)
+      .eq("is_active", true);
+
+  if (sizesError) throw sizesError;
+
+  const sizeIds = (sizes || []).map((size) => size.id);
+
+  if (!sizeIds.length) {
+    throw new Error("No active product pack sizes found.");
+  }
+
+  const { data: history, error: historyError } =
+    await supabaseAdmin
+      .from("product_size_price_history")
+      .select("product_id, product_size_id, price, effective_from")
+      .in("product_id", productIds)
+      .in("product_size_id", sizeIds)
+      .lte("effective_from", effectiveDate)
+      .order("effective_from", { ascending: false });
+
+  if (historyError) throw historyError;
+
+  const normalizeSize = (value) =>
+    String(value || "").toLowerCase().replace(/\s+/g, "");
+
+  let monthlyAmount = 0;
+
+  const pricedItems = items.map((item) => {
+    const targetSize =
+      item.id === LEGACY_BLANK_SIZE_ITEM_ID
+        ? "500ml"
+        : normalizeSize(item.size);
+
+    if (!targetSize) {
+      throw new Error(
+        `Missing pack size for subscription item ${item.id}.`
+      );
+    }
+
+    const matchedSize = (sizes || []).find(
+      (size) =>
+        size.product_id === item.product_id &&
+        normalizeSize(size.label) === targetSize
+    );
+
+    if (!matchedSize) {
+      throw new Error(
+        `Pack size ${targetSize} not found for product ${item.product_id}.`
+      );
+    }
+
+    const priceRecord = (history || []).find(
+      (record) =>
+        record.product_id === item.product_id &&
+        record.product_size_id === matchedSize.id
+    );
+
+    if (!priceRecord) {
+      throw new Error(
+        `No effective price found for pack ${matchedSize.label}.`
+      );
+    }
+
+    const quantity = Number(item.quantity);
+
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new Error("Invalid subscription item quantity.");
+    }
+
+    const dailyAmount = Number(priceRecord.price) * quantity;
+    const itemMonthlyAmount = dailyAmount * 30;
+
+    monthlyAmount += itemMonthlyAmount;
+
+    return {
+      itemId: item.id,
+      productId: item.product_id,
+      size: matchedSize.label,
+      quantity,
+      unitPrice: Number(priceRecord.price),
+      dailyAmount,
+      monthlyAmount: itemMonthlyAmount,
+    };
+  });
+
+  monthlyAmount = Number(monthlyAmount.toFixed(2));
+
+  return {
+    monthlyAmount,
+    durationMonths: months,
+    renewalAmount: Number(
+      (monthlyAmount * months).toFixed(2)
+    ),
+    items: pricedItems,
+  };
+}
+
+
 function hashToken(token) {
   return crypto
     .createHash("sha256")
@@ -34,14 +176,16 @@ export async function createSubscriptionRenewalLinkService(
   const { data: subscription, error: subscriptionError } =
     await supabaseAdmin
       .from("subscriptions")
-      .select(`
-        *,
-        subscription_items(
-          quantity,
-          size,
-          products(id, name)
-        )
-      `)
+     .select(`
+  *,
+  subscription_items(
+    id,
+    product_id,
+    quantity,
+    size,
+    products(id, name)
+  )
+`)
       .eq("id", subscriptionId)
       .single();
 
@@ -199,7 +343,9 @@ export async function getSubscriptionRenewalLinkService(
         addresses(
           id, house_no, street, area, city, state, pincode
         ),
-        subscription_items(
+       subscription_items(
+          id,
+          product_id,
           quantity,
           size,
           products(id, name, image)
